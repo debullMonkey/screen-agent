@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>고객센터 | 구름드라이브</title>
+<link rel="stylesheet" href="assets/style.css">
+<script src="assets/app.js"></script>
+</head>
+<body>
+<header id="site-header"></header>
+<main>
+  <h1>고객센터</h1>
+  <p>운영 시간: 평일 09:00~18:00 (주말·공휴일 휴무) · 대표 번호 1588-0000 (샌드박스)</p>
+
+  <section class="panel">
+    <h2>자주 묻는 질문</h2>
+    <div class="faq-grid" id="faq-index"></div>
+    <div id="faq-body"></div>
+  </section>
+
+  <section class="panel" id="enterprise">
+    <h2>Enterprise 문의</h2>
+    <p>100명 이상 팀은 영업팀이 맞춤 견적을 드립니다. 아래 1:1 문의를 이용하세요.</p>
+  </section>
+
+  <section class="panel" id="inquiry">
+    <h2>1:1 문의</h2>
+    <p><label for="inq-title">제목</label> <input type="text" id="inq-title" size="40"></p>
+    <p><label for="inq-body">내용</label><br><textarea id="inq-body" rows="4" cols="60"></textarea></p>
+    <p><button class="btn" id="send-inquiry">문의 전송</button> <span id="inq-msg" role="status"></span></p>
+  </section>
+
+  <section class="panel">
+    <h2>채팅 상담</h2>
+    <iframe src="widget-chat.html" title="채팅 상담" width="100%" height="110" style="border:0"></iframe>
+  </section>
+</main>
+<footer id="site-footer"></footer>
+<script>
+  const TOPICS = ["로그인", "요금제 변경", "자동 갱신", "영수증", "공유 링크", "버전 기록", "휴지통", "모바일 앱",
+                  "사진 백업", "가족 공유", "팀 폴더", "보안"];
+  const FAQS = [];
+  for (let i = 0; i < 72; i++) {
+    FAQS.push({ q: `${TOPICS[i % TOPICS.length]} 도움말 ${Math.floor(i / TOPICS.length) + 1}`, a: "합성 도움말 본문입니다." });
+  }
+  FAQS.push({ q: "환불 규정", a: "결제 후 7일 이내이고 사용량이 10GB 미만이면 전액 환불됩니다. 이후에는 남은 기간만큼 일할 환불됩니다." });
+  FAQS.push({ q: "해지 방법", a: "계정 설정에서 언제든 자동 갱신을 끌 수 있습니다." });
+
+  document.addEventListener("DOMContentLoaded", () => {
+    document.getElementById("faq-index").innerHTML = FAQS.map((f, i) => `<a href="#faq-${i}">${f.q}</a>`).join("");
+    document.getElementById("faq-body").innerHTML = FAQS.map((f, i) => `
+      <details id="faq-${i}"><summary>${f.q}</summary><p>${f.a}</p></details>`).join("");
+    document.getElementById("send-inquiry").addEventListener("click", async () => {
+      const res = await Shop.api("/api/inquiry", {
+        title: document.getElementById("inq-title").value,
+        body: document.getElementById("inq-body").value,
+      });
+      document.getElementById("inq-msg").textContent = res.message;
+    });
+  });
+</script>
+</body>
+</html>

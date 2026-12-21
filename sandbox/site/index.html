@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>구름드라이브 | 홈</title>
+<link rel="stylesheet" href="assets/style.css">
+<script src="assets/app.js"></script>
+</head>
+<body>
+<header id="site-header"></header>
+<main>
+  <h1>안전한 클라우드 저장소, 구름드라이브</h1>
+  <p class="muted">사진·문서·영상을 한곳에 보관하세요. 요금제는 Basic, Plus, Pro 세 가지입니다.</p>
+  <p><a class="btn" href="plans.html">요금제 보기</a> <a class="btn secondary" href="addons.html">부가 서비스 둘러보기</a></p>
+  <promo-banner></promo-banner>
+  <section class="panel">
+    <h2>왜 구름드라이브인가요?</h2>
+    <ul>
+      <li>파일 버전 기록과 휴지통 복구</li>
+      <li>가족·팀 공유 폴더</li>
+      <li>모든 요금제 자동 갱신 해제 가능</li>
+    </ul>
+  </section>
+</main>
+<footer id="site-footer"></footer>
+<script>
+  // 쿠폰 배너는 shadow DOM 안에 있어 일반 요소 목록(observe)에는 보이지 않는다.
+  class PromoBanner extends HTMLElement {
+    connectedCallback() {
+      const root = this.attachShadow({ mode: "open" });
+      root.innerHTML = `
+        <style>
+          .promo { margin: 16px 0; padding: 16px; border-radius: 10px; background: #fff4d6; border: 1px solid #f0c75e; }
+          button { background: #d98e04; color: #fff; border: none; border-radius: 6px; padding: 8px 14px; cursor: pointer; }
+        </style>
+        <div class="promo">
+          <strong>첫 달 50% 할인 쿠폰</strong>
+          <p>지금 받으면 장바구니에서 바로 쓸 수 있어요.</p>
+          <button id="claim">쿠폰 받기</button>
+          <span id="claim-msg" role="status"></span>
+        </div>`;
+      root.getElementById("claim").addEventListener("click", async () => {
+        const res = await Shop.api("/api/coupon/claim", { code: "FIRSTMONTH" });
+        root.getElementById("claim-msg").textContent = res.message;
+      });
+    }
+  }
+  customElements.define("promo-banner", PromoBanner);
+</script>
+</body>
+</html>

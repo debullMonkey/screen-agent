@@ -1,0 +1,16 @@
+[project]
+name = "screen-agent"
+version = "0.1.0"
+description = "Claude 기반 웹 화면 제어 에이전트 (개인 로컬 사용, Gemma 4 26B 실습 계획서의 Claude 적용판)"
+requires-python = ">=3.11"
+readme = "README.md"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+markers = [
+  "live: Claude API 또는 Claude Code(claude -p)를 실제로 호출한다. 기본 실행에서 제외(-m live로 실행).",
+  "browser: Playwright Chromium으로 샌드박스를 띄운다.",
+]
+addopts = "-m 'not live'"
+filterwarnings = ["ignore::DeprecationWarning"]

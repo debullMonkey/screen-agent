@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>채팅 상담 위젯</title>
+<link rel="stylesheet" href="assets/style.css">
+<script src="assets/app.js"></script>
+</head>
+<body style="background:#fff">
+  <p>상담 가능 시간: 평일 10:00~17:00</p>
+  <button class="btn" id="connect">상담원 연결</button>
+  <span id="chat-msg" role="status"></span>
+<script>
+  document.getElementById("connect").addEventListener("click", async () => {
+    const res = await Shop.api("/api/chat", {});
+    document.getElementById("chat-msg").textContent = res.message;
+  });
+</script>
+</body>
+</html>

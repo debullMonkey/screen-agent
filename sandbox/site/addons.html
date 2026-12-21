@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>부가 서비스 | 구름드라이브</title>
+<link rel="stylesheet" href="assets/style.css">
+<script src="assets/app.js"></script>
+</head>
+<body>
+<header id="site-header"></header>
+<main>
+  <h1>부가 서비스</h1>
+  <p class="muted">요금제에 더해 필요한 기능만 골라 담으세요. 모든 부가 서비스는 월간 결제입니다. 목록이 길어 아래로 스크롤해야 전체를 볼 수 있습니다.</p>
+  <ul class="addon-list" id="addons"></ul>
+</main>
+<footer id="site-footer"></footer>
+<script>
+  document.addEventListener("DOMContentLoaded", async () => {
+    const catalog = await Shop.api("/api/catalog");
+    const list = document.getElementById("addons");
+    list.innerHTML = Object.entries(catalog.addons).map(([sku, a]) => `
+      <li class="addon">
+        <h3>${a.name}</h3>
+        <p class="muted">월 ${Shop.won(a.monthly)}</p>
+        <button class="btn add" data-sku="${sku}">담기</button>
+      </li>`).join("");
+    list.querySelectorAll("button.add").forEach((btn) => btn.addEventListener("click", async () => {
+      const res = await Shop.api("/api/cart/add", { sku: btn.dataset.sku });
+      Shop.toast(res.ok ? `장바구니에 담았습니다: ${res.item.name}` : res.message, res.ok ? "ok" : "error");
+      Shop.refreshBadge();
+    }));
+  });
+</script>
+</body>
+</html>

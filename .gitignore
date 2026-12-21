@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+# 실행 기록·평가 결과·세션 DB (화면 텍스트와 입력값이 들어 있을 수 있음)
+.screen-agent/
+reports/
+*.db
+*.db-wal
+*.db-shm

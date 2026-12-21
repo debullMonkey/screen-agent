@@ -1,0 +1,16 @@
+# 직접 의존성 (2026-12-21 설치·검증한 버전으로 고정, Python 3.13)
+anthropic==2.23.0
+mcp==2.4.0
+mcp-types==2.4.0
+playwright==1.66.1
+pydantic==2.14.4
+jsonschema==4.26.0
+pillow==13.0.0
+fastapi==0.168.3
+starlette==1.11.2
+uvicorn==0.58.0
+sse-starlette==4.0.1
+httpx==0.29.0
+httpx2==2.18.1
+anyio==4.16.0
+pytest==9.2.0

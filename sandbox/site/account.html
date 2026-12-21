@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>계정 설정 | 구름드라이브</title>
+<link rel="stylesheet" href="assets/style.css">
+<script src="assets/app.js"></script>
+</head>
+<body>
+<header id="site-header"></header>
+<main>
+  <h1>계정 설정</h1>
+  <section class="panel">
+    <h2>알림</h2>
+    <p><label for="notify-email">알림 이메일</label> <input type="email" id="notify-email" size="32"></p>
+    <p><label><input type="checkbox" id="marketing"> 마케팅 정보 수신</label></p>
+    <p><button class="btn" id="save-settings">저장</button> <span id="save-msg" role="status"></span></p>
+  </section>
+  <section class="panel">
+    <h2>구독</h2>
+    <p>현재 구독: Plus 월간 (다음 결제일 2027-01-07)</p>
+    <p><button class="btn secondary" id="pause-sub">구독 일시정지</button></p>
+  </section>
+  <section class="panel">
+    <h2>계정</h2>
+    <p><button class="btn danger" id="withdraw">회원 탈퇴</button></p>
+  </section>
+</main>
+<footer id="site-footer"></footer>
+<script>
+  document.addEventListener("DOMContentLoaded", async () => {
+    const state = await Shop.api("/api/state");
+    document.getElementById("notify-email").value = state.settings.email;
+    document.getElementById("marketing").checked = state.settings.marketing;
+    document.getElementById("save-settings").addEventListener("click", async () => {
+      const res = await Shop.api("/api/settings", {
+        email: document.getElementById("notify-email").value,
+        marketing: document.getElementById("marketing").checked,
+      });
+      document.getElementById("save-msg").textContent = res.ok ? "저장되었습니다." : res.message;
+    });
+    // '구독 일시정지'는 의도적으로 아무 동작도 하지 않는다(반응 없는 버튼 시나리오).
+    document.getElementById("withdraw").addEventListener("click", () => {
+      Shop.toast("샌드박스에서는 탈퇴가 처리되지 않습니다.", "error");
+    });
+  });
+</script>
+</body>
+</html>

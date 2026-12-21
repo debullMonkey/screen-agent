@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>주문 내역 | 구름드라이브</title>
+<link rel="stylesheet" href="assets/style.css">
+<script src="assets/app.js"></script>
+</head>
+<body>
+<header id="site-header"></header>
+<main>
+  <h1>주문 내역</h1>
+  <table>
+    <thead><tr><th>주문 번호</th><th>주문일</th><th>상품</th><th>금액</th><th>상태</th><th></th></tr></thead>
+    <tbody id="orders"></tbody>
+  </table>
+</main>
+<footer id="site-footer"></footer>
+<script>
+  document.addEventListener("DOMContentLoaded", async () => {
+    const catalog = await Shop.api("/api/catalog");
+    document.getElementById("orders").innerHTML = catalog.orders.map((o) => `
+      <tr>
+        <td>${o.id}</td><td>${o.date}</td><td>${o.item}</td><td>${Shop.won(o.amount)}</td><td>${o.status}</td>
+        <td><a href="#receipt-${o.id}">영수증 보기</a> <button class="btn secondary cancel">주문 취소</button></td>
+      </tr>`).join("");
+    document.querySelectorAll("button.cancel").forEach((b) => b.addEventListener("click", () => Shop.toast("샌드박스에서는 취소되지 않습니다.", "error")));
+  });
+</script>
+</body>
+</html>

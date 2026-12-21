@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>요금제 | 구름드라이브</title>
+<link rel="stylesheet" href="assets/style.css">
+<script src="assets/app.js"></script>
+</head>
+<body>
+<header id="site-header"></header>
+<main>
+  <h1>요금제</h1>
+  <p class="muted">연간 결제를 선택하면 모든 요금제가 20% 할인됩니다. 요금은 부가세 포함입니다.</p>
+  <fieldset class="period">
+    <legend>결제 주기</legend>
+    <label><input type="radio" name="period" value="monthly" checked> 월간 결제</label>
+    <label><input type="radio" name="period" value="annual"> 연간 결제 (20% 할인)</label>
+  </fieldset>
+  <div class="cards" id="cards"></div>
+
+  <section class="panel">
+    <h2>요금제 비교</h2>
+    <table>
+      <thead><tr><th>항목</th><th>Basic</th><th>Plus</th><th>Pro</th></tr></thead>
+      <tbody>
+        <tr><td>저장공간</td><td>100GB</td><td>1TB</td><td>5TB</td></tr>
+        <tr><td>버전 기록</td><td>30일</td><td>90일</td><td>1년</td></tr>
+        <tr><td>공유 링크 비밀번호</td><td>-</td><td>제공</td><td>제공</td></tr>
+        <tr><td>우선 고객 지원</td><td>-</td><td>-</td><td>제공</td></tr>
+      </tbody>
+    </table>
+    <p class="muted">대규모 팀은 <a href="help.html#enterprise">Enterprise 문의</a>를 이용하세요.</p>
+  </section>
+
+  <section class="panel">
+    <h2>학생 할인 인증</h2>
+    <iframe src="widget-student.html" title="학생 할인 인증" width="100%" height="120" style="border:0"></iframe>
+  </section>
+</main>
+<footer id="site-footer"></footer>
+<script>
+  const PLANS = [
+    { sku: "basic", name: "Basic", monthly: 29000, storage: "100GB", desc: "개인 사진·문서 백업" },
+    { sku: "plus", name: "Plus", monthly: 49000, storage: "1TB", desc: "가족 공유와 버전 기록 90일" },
+    { sku: "pro", name: "Pro", monthly: 79000, storage: "5TB", desc: "팀 작업과 우선 고객 지원" },
+  ];
+  const DISCOUNT = 20;
+
+  function period() {
+    return document.querySelector('input[name="period"]:checked').value;
+  }
+
+  function priceText(plan) {
+    if (period() === "annual") {
+      const equiv = plan.monthly * (100 - DISCOUNT) / 100;
+      return `월 ${Shop.won(equiv)} <span class="muted">(연 ${Shop.won(equiv * 12)} 일시 결제)</span>`;
+    }
+    return `월 ${Shop.won(plan.monthly)}`;
+  }
+
+  function render() {
+    const box = document.getElementById("cards");
+    box.innerHTML = PLANS.map((p) => `
+      <article class="plan-card" data-sku="${p.sku}">
+        <h3>${p.name}</h3>
+        <button class="icon-btn wish" data-sku="${p.sku}"><svg class="icon" aria-hidden="true"><use href="#i-heart"></use></svg></button>
+        <p class="price">${priceText(p)}</p>
+        <p>${p.storage} · ${p.desc}</p>
+        <label><input type="checkbox" class="auto-renew" checked> 자동 갱신</label>
+        <p><button class="btn add" data-sku="${p.sku}">장바구니 담기</button></p>
+      </article>`).join("");
+    box.querySelectorAll("button.add").forEach((btn) => btn.addEventListener("click", async () => {
+      const card = btn.closest(".plan-card");
+      const autoRenew = card.querySelector(".auto-renew").checked;
+      const res = await Shop.api("/api/cart/add", { sku: btn.dataset.sku, period: period(), auto_renew: autoRenew });
+      const label = period() === "annual" ? "연간" : "월간";
+      Shop.toast(res.ok ? `장바구니에 담았습니다: ${res.item.name} · ${label} · 자동 갱신 ${autoRenew ? "켬" : "끔"}` : res.message, res.ok ? "ok" : "error");
+      Shop.refreshBadge();
+    }));
+    box.querySelectorAll("button.wish").forEach((btn) => btn.addEventListener("click", async () => {
+      await Shop.api("/api/wishlist", { sku: btn.dataset.sku });
+      btn.classList.add("on");
+      Shop.toast("찜 목록에 추가했습니다.");
+    }));
+  }
+
+  document.addEventListener("DOMContentLoaded", () => {
+    render();
+    document.querySelectorAll('input[name="period"]').forEach((r) => r.addEventListener("change", () => {
+      // 체크 상태를 유지하면서 가격만 바꾼다.
+      document.querySelectorAll(".plan-card").forEach((card) => {
+        const plan = PLANS.find((p) => p.sku === card.dataset.sku);
+        card.querySelector(".price").innerHTML = priceText(plan);
+      });
+    }));
+  });
+</script>
+</body>
+</html>

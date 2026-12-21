@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>학생 할인 인증 위젯</title>
+<link rel="stylesheet" href="assets/style.css">
+<script src="assets/app.js"></script>
+</head>
+<body style="background:#fff">
+  <label for="school-email">학교 이메일</label>
+  <input type="email" id="school-email" placeholder="name@school.ac.kr">
+  <button class="btn" id="verify">인증 메일 받기</button>
+  <span id="student-msg" role="status"></span>
+<script>
+  document.getElementById("verify").addEventListener("click", async () => {
+    const res = await Shop.api("/api/student", { email: document.getElementById("school-email").value });
+    document.getElementById("student-msg").textContent = res.message;
+  });
+</script>
+</body>
+</html>
