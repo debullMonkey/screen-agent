@@ -6,7 +6,13 @@ Set-Location $root
 
 if (-not (Test-Path ".venv\Scripts\python.exe")) {
     Write-Host "가상환경 만드는 중 (.venv)..."
-    if (Get-Command py -ErrorAction SilentlyContinue) { py -3.13 -m venv .venv } else { python -m venv .venv }
+    # Python 3.11 이상이면 된다. py 런처가 있으면 고른 버전을, 없으면 PATH의 python을 쓴다.
+    $check = "import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)"
+    $launcher = if (Get-Command py -ErrorAction SilentlyContinue) { "py" } else { "python" }
+    & $launcher -c $check
+    if ($LASTEXITCODE -ne 0) { throw "Python 3.11 이상이 필요합니다." }
+    & $launcher -m venv .venv
+    if ($LASTEXITCODE -ne 0) { throw "가상환경 만들기 실패" }
 }
 $py = (Resolve-Path ".venv\Scripts\python.exe").Path
 
@@ -17,7 +23,7 @@ Write-Host "Playwright Chromium 설치 중..."
 & $py -m playwright install chromium
 if (-not $?) { throw "playwright install 실패" }
 
-# Claude Code가 이 폴더에서 화면 MCP 서버를 자동 실행하도록 .mcp.json을 절대 경로로 다시 만든다.
+# Claude Code가 이 폴더에서 화면 MCP 서버를 자동 실행하도록 .mcp.json을 절대 경로로 만든다(git에는 올리지 않는다).
 # (Claude Code가 읽는 JSON이므로 BOM 없는 UTF-8로 쓴다)
 $config = [ordered]@{
     mcpServers = [ordered]@{

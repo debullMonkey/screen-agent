@@ -2,10 +2,10 @@
   "mcpServers": {
     "screen": {
       "type": "stdio",
-      "command": "C:\\Users\\user\\DeskTop\\screen-agent\\.venv\\Scripts\\python.exe",
+      "command": "C:\\path\\to\\screen-agent\\.venv\\Scripts\\python.exe",
       "args": ["-m", "agent.mcp_server"],
       "env": {
-        "PYTHONPATH": "C:\\Users\\user\\DeskTop\\screen-agent",
+        "PYTHONPATH": "C:\\path\\to\\screen-agent",
         "PYTHONIOENCODING": "utf-8",
         "SCREEN_AGENT_ELICIT": "1"
       }

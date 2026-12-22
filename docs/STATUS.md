@@ -1,5 +1,11 @@
 # 검증 현황
 
+## 0. 가드 강화 뒤 재확인 — 2026-12-22
+
+- 환경: Linux, Python 3.13, Playwright 1.66.1(Chromium). 오프라인 테스트 **138 통과**(기존 116 + `tests/test_guard_bypass.py` 22), oracle 평가 종료 코드 0.
+- 추가한 테스트는 긴 라벨, 정보성 낱말, aria-label, 리다이렉트, 새 창, 사람이 이어받는 상황을 다룬다.
+- 다시 하지 않은 것: Windows 실행(바뀐 `setup.ps1` 포함), Claude Code 실측. 아래 1~4절은 강화하기 전 코드의 2026-12-21 기록이다.
+
 - 기준: 첫 커밋(main, 이 문서가 들어간 커밋) — 2026-12-21. 아래 결과는 모두 커밋 직전 작업 트리에서 실행했다.
 - 환경: Windows 11, Python 3.13.3, Playwright 1.66.1(Chromium headless shell), anthropic 2.23.0, mcp 2.4.0, Claude Code 2.1.351
 - 구분: **현재 재실행**(이 날짜에 직접 돌린 결과)만 적는다. 과거 CI 없음.

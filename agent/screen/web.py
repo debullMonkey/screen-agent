@@ -26,7 +26,7 @@ from ..core.tools import ToolError, ToolResult
 
 DOM_JS = (Path(__file__).with_name("dom.js")).read_text(encoding="utf-8")
 FACT_KEYS = ("role", "label", "href", "input_type", "autocomplete", "name", "form_action", "form_id",
-             "form_submit_label", "context")
+             "form_submit_label", "context", "visible_text", "form_submit_text", "page_url")
 TEXT_ROLES = {"textbox", "select", "combobox", "searchbox"}
 # 화면 밖 요소에 행동하기 전에 가운데로 스크롤한다. Playwright 기본 스크롤은 요소를 화면 가장자리에 붙여
 # 바로 다음 입력란·버튼이 관찰에서 빠지므로(폼 입력 흐름이 끊김) 주변이 함께 보이게 한다.
@@ -106,6 +106,9 @@ class WebScreen:
         self._next_id = 1
         self._inflight = 0
         self.blocked_urls: list[str] = []
+        self._watched: set[Any] = set()  # 리다이렉트 감시가 붙은 페이지
+        self._main_blocked = False  # 현재 행동 중 본 탭의 이동이 막혔는지
+        self._popup_url: str | None = None  # 새 창 대신 본 탭에서 열 주소
 
     # ---------------- 수명 ----------------
     def start(self) -> "WebScreen":
@@ -125,6 +128,7 @@ class WebScreen:
         page.on("requestfinished", self._on_request_done)
         page.on("requestfailed", self._on_request_done)
         self._page = page
+        self._watch_redirects(page)
         return self
 
     def close(self) -> None:
@@ -137,6 +141,7 @@ class WebScreen:
                 self._pw.stop()
         finally:
             self._page = self._context = None
+            self._watched.clear()
             if self._external_browser is None:
                 self._browser = None
             self._pw = None
@@ -156,14 +161,69 @@ class WebScreen:
     def current_url(self) -> str | None:
         return self._page.url if self._page is not None else None
 
+    def pump(self) -> None:
+        """툴 호출이 없는 동안 브라우저 이벤트를 처리한다.
+
+        모든 요청이 _route를 거치므로, 이것을 부르지 않으면 사람이 창에서 직접 누른 이동이 다음 툴 호출까지 멈춘다.
+        """
+        if self._page is None or self._page.is_closed():
+            return
+        self._page.wait_for_timeout(50)
+        if self._popup_url:  # 사람이 새 창 링크를 누른 경우. 행동 주체가 사람이라 결제 주소도 막지 않는다
+            url, self._popup_url = self._popup_url, None
+            for page in list(self._context.pages):
+                if page is not self._page:
+                    page.close()
+            if self.guard.is_allowed_url(url):
+                self._page.goto(url, wait_until="domcontentloaded", timeout=15000)
+
     # ---------------- 네트워크 ----------------
     def _route(self, route: Any) -> None:
         request = route.request
-        if request.is_navigation_request() and not self.guard.is_allowed_url(request.url):
-            self.blocked_urls.append(request.url)
-            route.abort("blockedbyclient")
-            return
+        if request.is_navigation_request():
+            if not self.guard.is_allowed_url(request.url):
+                self.blocked_urls.append(request.url)
+                route.abort("blockedbyclient")
+                return
+            try:
+                self._watch_redirects(request.frame.page)
+            except Exception:  # noqa: BLE001
+                # 새 창의 첫 요청에는 아직 감시를 붙일 수 없다. 새 창은 열지 않고, GET이면 본 탭에서 이어서 연다.
+                if request.method == "GET":
+                    self._popup_url = request.url
+                else:
+                    self.blocked_urls.append(request.url)
+                route.abort("blockedbyclient")
+                return
         route.continue_()
+
+    def _watch_redirects(self, page: Any) -> None:
+        """서버 리다이렉트도 요청을 보내기 전에 막는다.
+
+        Playwright의 route는 리다이렉트된 요청을 부르지 않는다(첫 주소만 검사됨). 그래서 CDP Fetch로
+        문서 요청을 홉마다 다시 검사한다. Chromium 전용이다.
+        """
+        if page in self._watched:
+            return
+        cdp = self._context.new_cdp_session(page)
+        main_frame_id = cdp.send("Page.getFrameTree")["frameTree"]["frame"]["id"] if page is self._page else None
+
+        def paused(event: dict[str, Any]) -> None:
+            url = event["request"]["url"]
+            try:
+                if self.guard.is_allowed_url(url):
+                    cdp.send("Fetch.continueRequest", {"requestId": event["requestId"]})
+                else:
+                    self.blocked_urls.append(url)
+                    if event.get("frameId") == main_frame_id:
+                        self._main_blocked = True
+                    cdp.send("Fetch.failRequest", {"requestId": event["requestId"], "errorReason": "BlockedByClient"})
+            except Exception:  # noqa: BLE001 - 페이지가 닫히는 중이면 요청도 사라진다
+                pass
+
+        cdp.on("Fetch.requestPaused", paused)
+        cdp.send("Fetch.enable", {"patterns": [{"urlPattern": "*", "resourceType": "Document"}]})
+        self._watched.add(page)
 
     def _on_request(self, _request: Any) -> None:
         self._inflight += 1
@@ -270,19 +330,54 @@ class WebScreen:
         return ElementFacts(**{k: data.get(k) for k in FACT_KEYS})
 
     # ---------------- 행동 ----------------
+    def _open_popup_here(self) -> None:
+        """새 창으로 열리려던 주소를 본 탭에서 연다. 결제 주소면 goto와 똑같이 멈춘다."""
+        url, self._popup_url = self._popup_url, None
+        for page in list(self._context.pages):
+            if page is not self._page:
+                page.close()
+        decision = self.guard.check_navigation(url or "")
+        if not decision.allowed:
+            self.observe()
+            if decision.category:
+                raise ApprovalRequired(decision)
+            raise ToolError(decision.reason)
+        self.page.goto(url, wait_until="domcontentloaded", timeout=15000)
+
+    def _leave_blocked_page(self, url_before: str) -> None:
+        """본 탭의 이동이 막히면 브라우저 오류 화면이 남는다. 오류 화면이 뜨기를 기다렸다가 원래 주소로 돌아간다."""
+        deadline = time.monotonic() + 1.0
+        while time.monotonic() < deadline and not self.page.url.startswith("chrome-error:"):
+            self.page.wait_for_timeout(40)
+        if self.page.url.startswith("chrome-error:"):
+            back = url_before if self.guard.is_allowed_url(url_before) else "about:blank"
+            self.page.goto(back, wait_until="domcontentloaded", timeout=15000)
+            self._settle()
+        self.observe()  # 번호를 새 화면 기준으로 다시 매긴다
+
     def _act(self, description: str, action: Callable[[], None]) -> ToolResult:
         before = self.state_hash()
         url_before = self.page.url
+        self._main_blocked = False
+        self._popup_url = None
         try:
             action()
-        except ToolError:
+            self._settle()
+            if self._popup_url:
+                self._open_popup_here()
+        except (ToolError, ApprovalRequired):
             raise
         except Exception as exc:  # noqa: BLE001 - Playwright 오류를 모델이 읽을 수 있는 문장으로
             message = str(exc).splitlines()[0][:300]
-            if "ERR_BLOCKED_BY_CLIENT" in message:
+            if "ERR_BLOCKED_BY_CLIENT" in message or self._main_blocked:
+                self._leave_blocked_page(url_before)
                 raise ToolError(f"허용 목록 밖 주소로의 이동을 막았습니다: {self.blocked_urls[-1] if self.blocked_urls else ''}") from exc
             raise ToolError(f"행동 실패: {message}") from exc
         self._settle()
+        if self._main_blocked or self.page.url.startswith("chrome-error:"):
+            self._leave_blocked_page(url_before)
+            raise ToolError(f"허용 목록 밖 주소로의 이동을 막았습니다: {self.blocked_urls[-1] if self.blocked_urls else ''} "
+                            "이전 화면으로 돌아왔으니 observe로 번호를 다시 확인하세요.")
         after = self.state_hash()
         changed = before != after
         observation = self.observe()

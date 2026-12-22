@@ -8,3 +8,5 @@ reports/
 *.db
 *.db-wal
 *.db-shm
+# scripts/setup.ps1이 PC마다 절대 경로로 만든다 (예시: .mcp.example.json)
+.mcp.json

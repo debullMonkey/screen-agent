@@ -4,7 +4,7 @@ Claude Code가 화면 툴을 부를 때마다 이 서버가 RunController로 판
 - 예산(스텝·시간), 정체 감지, 연속 에러, 위험 행동 멈춤(need_human), finish 검증, 긴 관찰값 Artifact 저장
 - 토큰 예산은 MCP 서버에서 볼 수 없으므로 평가 러너가 Claude Code 출력(stream-json)의 사용량으로 기록한다.
 
-실행: python -m agent.mcp_server   (Claude Code는 저장소의 .mcp.json으로 자동 실행)
+실행: python -m agent.mcp_server   (Claude Code는 setup.ps1이 만든 .mcp.json으로 자동 실행)
 
 환경 변수
 - SCREEN_AGENT_START_URL        Run 시작 주소 (기본 http://127.0.0.1:8765/index.html, 이 주소면 샌드박스를 자동으로 띄움)
@@ -392,10 +392,28 @@ class HostBridge:
         self._factory = factory
         self._host: ScreenHost | None = None
         self._executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="screen-host")
+        self._closed = threading.Event()
+        self._ticker = threading.Thread(target=self._tick, name="screen-pump", daemon=True)
+
+    def _tick(self) -> None:
+        """툴 호출 사이에도 브라우저를 돌려, 사람이 창에서 직접 결제 등을 이어갈 수 있게 한다."""
+        while not self._closed.wait(0.2):
+            try:
+                self._executor.submit(self._pump).result()
+            except RuntimeError:  # 실행기가 닫힘
+                return
+
+    def _pump(self) -> None:
+        try:
+            if self._host is not None:
+                self._host.screen.pump()
+        except Exception:  # noqa: BLE001 - 사람이 창을 닫는 등. 오류는 다음 툴 호출에서 드러난다
+            pass
 
     def _get(self) -> ScreenHost:
         if self._host is None:
             self._host = self._factory()
+            self._ticker.start()
         return self._host
 
     async def submit(self, fn: Callable[[ScreenHost], T]) -> T:
@@ -403,6 +421,7 @@ class HostBridge:
         return await asyncio.wrap_future(future)
 
     def close(self) -> None:
+        self._closed.set()
         if self._host is not None:
             try:
                 self._executor.submit(self._host.close).result(timeout=15)
@@ -459,7 +478,7 @@ def build_server(config: McpConfig | None = None, *,
                  host_factory: Callable[[], ScreenHost] | None = None) -> tuple[MCPServer, HostBridge]:
     config = config or McpConfig.from_env()
     bridge = HostBridge(host_factory or (lambda: ScreenHost(config)))
-    server = MCPServer("screen", instructions=MCP_INSTRUCTIONS, version="0.1.0")
+    server = MCPServer("screen", instructions=MCP_INSTRUCTIONS, version="0.1.1")
     read_only = ToolAnnotations(read_only_hint=True, open_world_hint=False)
 
     async def run(name: str, args: dict[str, Any], approval: Any = None) -> CallToolResult:

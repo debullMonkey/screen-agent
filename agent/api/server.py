@@ -39,7 +39,7 @@ class SendMessage(BaseModel):
 
 
 def create_app(service: SessionService, *, metrics: Metrics | None = None, tracer: JsonlTracer | None = None) -> FastAPI:
-    app = FastAPI(title="screen-agent", version="0.1.0")
+    app = FastAPI(title="screen-agent", version="0.1.1")
     metrics = metrics or Metrics()
 
     def _require(session_id: str) -> None:

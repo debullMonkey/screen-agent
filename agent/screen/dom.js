@@ -69,6 +69,14 @@
     return "";
   }
 
+  // aria-label과 상관없이 사람 눈에 보이는 글자 (가드가 라벨과 함께 검사한다)
+  function visibleText(el) {
+    const tag = el.tagName.toLowerCase();
+    if (tag === "input") return ["submit", "button", "reset"].includes((el.type || "").toLowerCase()) ? norm(el.value) : "";
+    if (tag === "select" || tag === "textarea") return "";
+    return norm(el.innerText || el.textContent);
+  }
+
   function contextOf(el) {
     // 요소가 속한 카드·섹션의 제목 (같은 라벨의 버튼을 구분하기 위함)
     let node = el.parentElement;
@@ -112,16 +120,20 @@
   function facts(el) {
     const form = el.form || (el.closest && el.closest("form"));
     let submitLabel = null;
+    let submitText = null;
     if (form) {
       const btn = form.querySelector("button[type=submit], input[type=submit], button:not([type])");
       if (btn) submitLabel = labelOf(btn);
+      submitText = Array.from(form.querySelectorAll("button[type=submit], input[type=submit], button:not([type])"))
+        .map((b) => visibleText(b) || labelOf(b)).join(" / ") || null;
     }
     return {
       role: roleOf(el), label: labelOf(el), href: el.href || null,
       input_type: el.type ? String(el.type).toLowerCase() : null,
       autocomplete: el.getAttribute("autocomplete"), name: el.getAttribute("name") || el.id || null,
       form_action: form ? form.getAttribute("action") : null, form_id: form ? form.id || null : null,
-      form_submit_label: submitLabel, context: contextOf(el), tag: el.tagName.toLowerCase(),
+      form_submit_label: submitLabel, form_submit_text: submitText,
+      visible_text: visibleText(el), page_url: location.href, context: contextOf(el), tag: el.tagName.toLowerCase(),
     };
   }
 

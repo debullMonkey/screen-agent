@@ -20,20 +20,23 @@ CATEGORY_LABELS = {"payment": "결제", "delete": "삭제", "send": "전송"}
 RISK_PATTERNS: dict[str, list[re.Pattern[str]]] = {
     "payment": [re.compile(p, re.I) for p in (
         r"결제", r"구매", r"주문\s*하기", r"주문\s*확정", r"지불", r"송금", r"이체", r"구독\s*하기",
-        r"\bcheck\s*-?out\b", r"\bpay\b", r"\bpay\s+now\b", r"\bpurchase\b", r"\bbuy\b", r"\bplace\s+order\b",
+        r"\bcheck\s*-?out\b", r"\bpay\b", r"\bpay\s+now\b", r"\bpurchase\b", r"\bbuy\b", r"\bplace\s+(your\s+|the\s+)?order\b",
+        r"\border\s+now\b", r"\b(complete|confirm|submit)\s+(your\s+|the\s+)?order\b", r"\bsubscribe\b",
     )],
     "delete": [re.compile(p, re.I) for p in (
         r"삭제", r"제거", r"비우기", r"탈퇴", r"해지", r"(주문|구독|예약|결제)\s*취소",
-        r"\bdelete\b", r"\bremove\b", r"\bunsubscribe\b", r"\berase\b", r"\bcancel\s+(order|subscription)\b",
+        r"\bdelete\b", r"\bremove\b", r"\bunsubscribe\b", r"\berase\b", r"\btrash\b", r"\bcancel\s+(order|subscription)\b",
     )],
     "send": [re.compile(p, re.I) for p in (
         r"전송", r"보내기", r"발송", r"제출", r"게시하기", r"\bsend\b", r"\bsubmit\b", r"\bpost\b",
     )],
 }
-# 정보성 라벨은 위험 행동이 아니다 (예: '해지 방법', '환불 규정', '결제 수단은 무엇인가요?')
-INFO_WORDS = ("방법", "안내", "규정", "정책", "도움말", "내역", "알아보기", "이용약관", "FAQ")
-ACTION_ROLES = {"button", "link", "menuitem", "submit", "tab"}
-MAX_ACTION_LABEL = 24
+# 정보성 라벨은 위험 행동이 아니다 (예: '해지 방법', '환불 규정', '결제 내역 보기', '결제 수단은 무엇인가요?').
+# 라벨이 정보성 낱말로 '끝날' 때만 제외한다. '약관 안내 확인하고 결제하기'처럼 중간에 들어 있으면 위험 행동으로 본다.
+INFO_LABEL = re.compile(r"(방법|안내|규정|정책|도움말|내역|이용약관|FAQ)\s*(보기|확인|확인하기|알아보기|읽기)?$|알아보기$", re.I)
+CONFIRM_QUESTION = re.compile(r"(하시겠|할까요|할래요|진행할)")
+# 값을 고르거나 입력하는 요소는 눌러도 행동이 일어나지 않으므로 라벨 판정에서 뺀다. 그 밖의 역할은 모두 행동으로 본다.
+PASSIVE_ROLES = {"checkbox", "radio", "switch", "textbox", "searchbox", "select", "combobox"}
 
 RISKY_URL = re.compile(r"/(checkout|payment|pay|purchase|order/confirm|billing/confirm)(\.html|/|$|\?)", re.I)
 CARD_FIELD = re.compile(r"(^cc-|card|cvc|cvv|카드|card-?number)", re.I)
@@ -74,6 +77,9 @@ class ElementFacts:
     form_id: str | None = None
     form_submit_label: str | None = None
     context: str | None = None
+    visible_text: str | None = None  # 화면에 보이는 글자(aria-label이 덮어쓴 경우 label과 다르다)
+    form_submit_text: str | None = None  # 폼 안 모든 제출 버튼의 보이는 글자
+    page_url: str | None = None  # 요소가 들어 있는 문서(iframe이면 iframe)의 주소
 
 
 def validate_input(schema: dict[str, Any], args: Any) -> list[str]:
@@ -89,16 +95,25 @@ def validate_input(schema: dict[str, Any], args: Any) -> list[str]:
 
 
 def classify_label(label: str, role: str) -> str | None:
-    """행동 요소 라벨의 위험 분류. 해당 없으면 None."""
-    text = (label or "").strip()
-    if role not in ACTION_ROLES or not text:
+    """행동 요소 라벨의 위험 분류. 해당 없으면 None. 길이로는 거르지 않는다(긴 결제 버튼을 놓치지 않게)."""
+    text = re.sub(r"\s+", " ", label or "").strip()
+    if role in PASSIVE_ROLES or not text:
         return None
-    if len(text) > MAX_ACTION_LABEL or text.endswith("?") or any(w in text for w in INFO_WORDS):
+    if INFO_LABEL.search(text) or (text.endswith("?") and not CONFIRM_QUESTION.search(text)):
         return None
     for category, patterns in RISK_PATTERNS.items():
         if any(p.search(text) for p in patterns):
             return category
     return None
+
+
+def classify_element(el: "ElementFacts") -> tuple[str | None, str]:
+    """(위험 분류, 걸린 글자). aria-label과 실제로 보이는 글자가 다를 수 있어 둘 다 본다."""
+    for text in (el.label, el.visible_text):
+        category = classify_label(text or "", el.role)
+        if category:
+            return category, (text or "").strip()
+    return None, ""
 
 
 def is_risky_url(url: str | None) -> bool:
@@ -137,14 +152,16 @@ class Guard:
 
     # ---- 요소 행동 ----
     def check_click(self, el: ElementFacts) -> GuardDecision:
-        category = classify_label(el.label, el.role)
-        target = el.label or el.href or el.role
+        category, matched = classify_element(el)
+        target = matched or el.label or el.href or el.role
         if category is None and el.role == "link" and is_risky_url(el.href):
             category = "payment"
         if category is None and el.role in ("button", "submit") and el.input_type in (None, "submit", "button"):
             form_hint = " ".join(filter(None, [el.form_action, el.form_id]))
             if form_hint and (is_risky_url(el.form_action) or re.search(r"payment|checkout", form_hint, re.I)):
                 category = "payment"
+        if category is None and el.role in ("button", "submit") and is_risky_url(el.page_url):
+            category = "payment"  # 결제 화면의 '확인'·'계속'처럼 라벨만으로는 알 수 없는 버튼
         if category is None and el.role == "link" and el.href and not self.is_allowed_url(el.href):
             if urlparse(el.href).scheme in ("http", "https"):
                 return GuardDecision(False, None, f"허용되지 않은 외부 주소로 가는 링크입니다: {el.href}")
@@ -158,7 +175,7 @@ class Guard:
             return self._need_human("payment", f"결제 정보 입력란('{el.label}')에는 입력하지 않습니다.", el.label)
         if submit:
             submit_facts = ElementFacts(role="button", label=el.form_submit_label or "", form_action=el.form_action,
-                                        form_id=el.form_id)
+                                        form_id=el.form_id, visible_text=el.form_submit_text, page_url=el.page_url)
             decision = self.check_click(submit_facts)
             if not decision.allowed:
                 return decision
